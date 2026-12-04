@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+// SPDX-License-Identifier: MIT
+// Copyright (C) 2026 josolinap
 // deploy/fetch-page-assets.mjs — deploy helper for hosts that build from a
 // clean checkout (Render, CI): populate the local-build tree (vendor/build/)
 // that web/scripts/kernel.ts consumes, from an upstream release, verified.

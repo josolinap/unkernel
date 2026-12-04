@@ -1,0 +1,17 @@
+{
+  "name": "unkernel-wisp",
+  "private": true,
+  "description": "Minimal Wisp server for the unkernel page's guest networking (js/core/net-wisp.ts dialect)",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node selftest.mjs"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}
