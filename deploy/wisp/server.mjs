@@ -28,7 +28,9 @@ import { WebSocketServer } from "ws";
 
 const PORT = Number(process.env.PORT || 8080);
 const HOST = process.env.HOST || "0.0.0.0";
-const ORIGIN_ALLOW = (process.env.ORIGIN_ALLOW || "")
+const ORIGIN_ALLOW = (
+  process.env.ORIGIN_ALLOW || "https://unkernel-web.onrender.com"
+)
   .split(",")
   .map((s) => s.trim())
   .filter(Boolean);
