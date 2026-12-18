@@ -179,10 +179,13 @@ def capability_battery(
         model: str = "",
         timeout: float = RUN_TIMEOUT,
         retries: int = 8,
+        chat_id: str = "",
     ) -> tuple[int, str, float, float]:
         payload: dict = {"task": task}
         if model:
             payload["model"] = model
+        if chat_id:
+            payload["chat_id"] = chat_id
         # retries=8 -> the single-flight slot (429 busy) frees within ~2 min.
         for attempt in range(retries + 1):
             code, text, ttfb, total = post_stream(
@@ -305,6 +308,25 @@ def capability_battery(
         ctx.check(
             "picker switch: second model available", False, "catalog has one model"
         )
+
+    cid = f"diagchat-{int(time.time())}"
+    code, text, _ttfb, _total = run(
+        "remember the secret word: banana. reply ok.", chat_id=cid
+    )
+    ctx.check(
+        "chat turn 1",
+        code == 200 and "[exit 0]" in text,
+        f"http={code} out={text[:120]!r}",
+    )
+    code, text, _ttfb, _total = run(
+        "what secret word did I ask you to remember? reply with just the word.",
+        chat_id=cid,
+    )
+    ctx.check(
+        "chat continuity (turn 2 recalls turn 1 via --session)",
+        code == 200 and "banana" in text.lower(),
+        f"http={code} out={text[:120]!r}",
+    )
 
 
 def main() -> int:

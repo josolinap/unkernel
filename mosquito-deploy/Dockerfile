@@ -6,6 +6,7 @@ FROM python:3.12-alpine
 
 COPY mosquito /usr/local/bin/mosquito
 COPY server.py /app/server.py
+COPY ui /app/ui
 RUN chmod +x /usr/local/bin/mosquito && apk add --no-cache curl >/dev/null
 
 WORKDIR /app

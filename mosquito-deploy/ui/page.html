@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>mosquito</title>
+<style>/*__CSS__*/</style>
+</head>
+<body>
+<header>
+  <h1>mos<b>quito</b></h1>
+  <span id="health" class="pill">checking…</span>
+  <small>an agent that runs real commands on its host</small>
+  <span class="spacer"></span>
+  <select id="model" title="model"><option>loading…</option></select>
+  <button id="newchat" class="ghost" title="start a new conversation">new chat</button>
+  <details class="adv"><summary>token</summary><input id="tok" type="password" placeholder="X-Mosq-Token"></details>
+</header>
+<main id="log" aria-live="polite">
+  <div id="empty">
+    <p class="hint">ask mosquito to do something on this host</p>
+    <div class="chips" id="chips"></div>
+  </div>
+</main>
+<footer>
+  <textarea id="in" rows="1" placeholder="message mosquito…  (Enter to send, Shift+Enter for a newline)"></textarea>
+  <button id="send">Send</button>
+  <button id="stop" class="ghost" disabled>Stop</button>
+</footer>
+<script>//__JS__</script>
+</body>
+</html>

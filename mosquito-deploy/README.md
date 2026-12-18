@@ -11,16 +11,35 @@ the service's `NVIDIA_API_KEY` environment variable.
 
 ## Endpoints (this service)
 
-| Route       | Method | Auth            | What                                                          |
-| ----------- | ------ | --------------- | ------------------------------------------------------------- |
-| `/`         | GET    | —               | console page (token embedded; model picker)                   |
-| `/healthz`  | GET    | —               | liveness                                                      |
-| `/models`   | GET    | —               | NIM chat-model catalog, JSON `{"models": [...], "default"}`   |
-| `/mosquito` | POST   | `X-Mosq-Token`  | body = task text or JSON `{"task": ..., "model": ...}` → chunked text run |
+| Route       | Method | Auth           | What                                                                                      |
+| ----------- | ------ | -------------- | ----------------------------------------------------------------------------------------- |
+| `/`         | GET    | —              | console page (token embedded; model picker)                                               |
+| `/healthz`  | GET    | —              | liveness                                                                                  |
+| `/models`   | GET    | —              | NIM chat-model catalog, JSON `{"models": [...], "default"}`                               |
+| `/mosquito` | POST   | `X-Mosq-Token` | body = task text or JSON `{"task": ..., "model": ..., "chat_id": ...}` → chunked text run |
 
 Every run ends with a `[exit N]` line (agent diagnostics — retries, HTTP
 errors — are appended after a `--- diagnostics ---` marker). One run at a time
-(429 when busy), tasks capped at 8 KiB.
+(429 when busy), tasks capped at 8 KiB. A `chat_id` keeps the conversation in a
+per-chat `--session` file (`/tmp/mosquito-chats/<id>.json`, rotated at 800 KiB),
+so later turns remember earlier ones without any change to the mosquito binary.
+
+## UI (modular)
+
+The console is plain assets in [`ui/`](ui/), not embedded in code:
+
+| File          | Role                                                                    |
+| ------------- | ----------------------------------------------------------------------- |
+| `page.html`   | shell with `/*__CSS__*/`, `//__JS__`, `__MODELS_URL__` placeholders     |
+| `chat.css`    | styles                                                                  |
+| `chat.js`     | chat logic (transcript, streaming, stop, markdown-lite, persisted chat) |
+| `generate.py` | composes the page into `web/server/mosquito.ts` for the site            |
+
+`server.py` reads the three files from disk at startup; the site handler is
+bundled by Nitro, so run `python3 mosquito-deploy/ui/generate.py` after editing
+them. Chat-UI patterns were lifted from starred agent UIs (Vane's
+`useChat`/`MessageBox` transcript model, OpenIntelligentUI's markdown answer
+rendering) — see the header comment in `chat.js`.
 
 ```sh
 curl -sN https://<service>.onrender.com/mosquito \
