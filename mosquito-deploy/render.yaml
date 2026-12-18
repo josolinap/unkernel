@@ -1,0 +1,23 @@
+# Render blueprint for the mosquito field agent.
+#   render blueprint launch   (or wire the repo in the dashboard)
+# The service runs the committed static binary behind server.py and talks to
+# the NVIDIA NIM API (provider preset `nvidia`, OpenAI-compatible wire style).
+services:
+  - type: web
+    name: mosquito
+    runtime: docker
+    rootDir: mosquito-deploy
+    plan: free
+    region: singapore
+    branch: render-deploy
+    autoDeploy: true
+    healthCheckPath: /healthz
+    envVars:
+      - key: NVIDIA_API_KEY
+        sync: false
+      - key: MOSQ_TOKEN
+        sync: false
+      - key: MOSQ_PROVIDER
+        value: nvidia
+      - key: MOSQ_MODEL
+        value: nvidia/nemotron-3-ultra-550b-a55b
