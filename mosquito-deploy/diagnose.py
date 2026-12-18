@@ -99,7 +99,8 @@ def post_stream(
             )
         except Exception as exc:  # noqa: BLE001
             last = 0, str(exc), ttfb, time.monotonic() - t0
-        if last[0] != 200 or last[1].strip() or attempt == 2:
+        transient = last[0] in TRANSIENT or (last[0] == 200 and not last[1].strip())
+        if not transient or attempt == 2:
             return last
         time.sleep(4 + 4 * attempt)
     return last
