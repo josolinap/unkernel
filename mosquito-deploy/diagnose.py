@@ -60,26 +60,37 @@ TRANSIENT = {0, 429, 500, 501, 502, 503, 504}
 
 def post_stream(
     url: str, token: str, body: bytes, ctype: str, timeout: float
-) -> tuple[int, str, int]:
-    """POST and read the body incrementally; returns (status, text, chunks)."""
+) -> tuple[int, str, float, float]:
+    """POST and read incrementally; returns (status, text, ttfb, total).
+
+    ttfb = seconds to the first body byte, total = seconds to the last one.
+    A streamed answer has ttfb meaningfully below total for long outputs.
+    """
     req = urllib.request.Request(url, data=body, method="POST")
     req.add_header("Content-Type", ctype)
     req.add_header("X-Mosq-Token", token)
-    chunks = 0
+    t0 = time.monotonic()
+    ttfb = 0.0
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             parts: list[bytes] = []
             while True:
-                chunk = resp.read(512)
+                chunk = resp.read(256)
                 if not chunk:
                     break
-                chunks += 1
+                if not parts:
+                    ttfb = time.monotonic() - t0
                 parts.append(chunk)
-            return resp.status, b"".join(parts).decode("utf-8", "replace"), chunks
+            return (
+                resp.status,
+                b"".join(parts).decode("utf-8", "replace"),
+                ttfb,
+                time.monotonic() - t0,
+            )
     except urllib.error.HTTPError as exc:
-        return exc.code, exc.read().decode("utf-8", "replace"), chunks
+        return exc.code, exc.read().decode("utf-8", "replace"), ttfb, time.monotonic() - t0
     except Exception as exc:  # noqa: BLE001
-        return 0, str(exc), chunks
+        return 0, str(exc), ttfb, time.monotonic() - t0
 
 
 def get(
@@ -166,7 +177,7 @@ def capability_battery(
 
     print("7. capability battery (--full)")
 
-    code, text, _ = run(
+    code, text, _ttfb, _total = run(
         'run the sh tool with command "false". The tool result ends with a line'
         " like [exit N]. Reply with just the number N."
     )
@@ -177,7 +188,7 @@ def capability_battery(
         f"http={code} out={text[:160]!r}",
     )
 
-    code, text, _ = run(
+    code, text, _ttfb, _total = run(
         "run the sh tool with command: printf 'a=\"dq\" b=→end' (exactly, keep the"
         " quotes and the arrow). Reply with the exact tool output only."
     )
@@ -188,7 +199,7 @@ def capability_battery(
         f"http={code} out={main[:200]!r}",
     )
 
-    code, text, _ = run(
+    code, text, _ttfb, _total = run(
         "Use the sh tool three times, in order: 1) append A1 to /tmp/mqcap.txt"
         " (printf A1 >> /tmp/mqcap.txt), 2) append B2 to the same file, 3) cat the"
         " file. Reply with the exact cat output."
@@ -198,12 +209,12 @@ def capability_battery(
         code == 200 and "A1" in text and "B2" in text,
         f"http={code} out={text[:200]!r}",
     )
-    code, text, _ = run(
+    code, text, _ttfb, _total = run(
         "run the sh tool with command: rm -f /tmp/mqcap.txt. Reply done."
     )
     ctx.check("cleanup tmp file", code == 200, f"http={code}")
 
-    code, text, _ = run(
+    code, text, _ttfb, _total = run(
         'call the tool named "frobnicate" with no arguments, look at the error the'
         " harness returns, then reply with the first word of that tool result."
     )
@@ -213,11 +224,23 @@ def capability_battery(
         f"http={code} out={text[:160]!r}",
     )
 
+    code, text, ttfb, total = run(
+        "list every file in /etc, one per line, each with a three-to-eight-word"
+        " note on what it is for. no markdown, just the list."
+    )
+    gap = total - ttfb
+    ctx.check(
+        "live streaming (first token well before completion)",
+        code == 200 and gap >= 0.3,
+        f"http={code} ttfb={ttfb:.2f}s total={total:.2f}s gap={gap:.2f}s",
+    )
+    print(f"  (streaming: ttfb {ttfb:.2f}s, total {total:.2f}s)")
+
     alt = next((m for m in models if m != default and "llama" in m.lower()), "")
     if not alt:
         alt = next((m for m in models if m != default), "")
     if alt:
-        code, text, chunks = run(
+        code, text, _ttfb, _total = run(
             f"run the sh tool with command 'printf {marker}-alt' and reply with the"
             " exact tool output only.",
             model=alt,
@@ -307,7 +330,7 @@ def main() -> int:
     ctx.check("default model present", default in models, f"default={default!r}")
 
     if not args.skip_run:
-        code, text, chunks = post_stream(
+        code, text, _ttfb, _total = post_stream(
             f"{site}/mosquito",
             token,
             json.dumps({"task": task, "model": default}).encode(),
@@ -321,12 +344,9 @@ def main() -> int:
             f"http={code} out={text[:200]!r}",
         )
         ctx.check("marker round-trip", marker in text, f"out={text[:200]!r}")
-        ctx.check(
-            "streaming deltas (chunked transport)", chunks >= 2, f"chunks={chunks}"
-        )
-        print(f"  ({elapsed:.1f}s, {chunks} chunks)")
+        print(f"  ({elapsed:.1f}s)")
         if args.full:
-            capability_battery(ctx, site, token, default, models)
+            capability_battery(ctx, site, token, default, models, marker)
 
     if os.environ.get("RENDER_API_KEY"):
         print("6. render service state")
