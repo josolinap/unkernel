@@ -53,32 +53,56 @@ def load_token() -> str:
     return os.environ.get("MOSQ_TOKEN", "")
 
 
-def get(url: str, token: str = "", timeout: float = 20) -> tuple[int, bytes, dict]:
-    req = urllib.request.Request(url)
-    if token:
-        req.add_header("X-Mosq-Token", token)
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            return resp.status, resp.read(), dict(resp.headers)
-    except urllib.error.HTTPError as exc:
-        return exc.code, exc.read(), dict(exc.headers)
-    except Exception as exc:  # noqa: BLE001
-        return 0, str(exc).encode(), {}
+TRANSIENT = {0, 429, 500, 501, 502, 503, 504}
+
+
+def get(
+    url: str, token: str = "", timeout: float = 20, retries: int = 4
+) -> tuple[int, bytes, dict]:
+    """GET with retries — Render free instances spin down and 502 while waking."""
+    last: tuple[int, bytes, dict] = (0, b"", {})
+    for attempt in range(retries + 1):
+        req = urllib.request.Request(url)
+        if token:
+            req.add_header("X-Mosq-Token", token)
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return resp.status, resp.read(), dict(resp.headers)
+        except urllib.error.HTTPError as exc:
+            last = exc.code, exc.read(), dict(exc.headers)
+        except Exception as exc:  # noqa: BLE001
+            last = 0, str(exc).encode(), {}
+        if last[0] not in TRANSIENT or attempt == retries:
+            return last
+        time.sleep(4 + 4 * attempt)
+    return last
 
 
 def post(
-    url: str, token: str, body: bytes, ctype: str, timeout: float
+    url: str,
+    token: str,
+    body: bytes,
+    ctype: str,
+    timeout: float,
+    retries: int = 2,
 ) -> tuple[int, bytes]:
-    req = urllib.request.Request(url, data=body, method="POST")
-    req.add_header("Content-Type", ctype)
-    req.add_header("X-Mosq-Token", token)
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            return resp.status, resp.read()
-    except urllib.error.HTTPError as exc:
-        return exc.code, exc.read()
-    except Exception as exc:  # noqa: BLE001
-        return 0, str(exc).encode()
+    """POST with retries on transient gateway errors only."""
+    last: tuple[int, bytes] = (0, b"")
+    for attempt in range(retries + 1):
+        req = urllib.request.Request(url, data=body, method="POST")
+        req.add_header("Content-Type", ctype)
+        req.add_header("X-Mosq-Token", token)
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return resp.status, resp.read()
+        except urllib.error.HTTPError as exc:
+            last = exc.code, exc.read()
+        except Exception as exc:  # noqa: BLE001
+            last = 0, str(exc).encode()
+        if last[0] not in TRANSIENT or attempt == retries:
+            return last
+        time.sleep(4 + 4 * attempt)
+    return last
 
 
 class Ctx:
