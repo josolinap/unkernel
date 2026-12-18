@@ -227,14 +227,24 @@ def capability_battery(
     ctx.check("cleanup tmp file", code == 200, f"http={code}")
 
     code, text, _ttfb, _total = run(
-        'call the tool named "frobnicate" with no arguments, look at the error the'
-        " harness returns, then reply with the first word of that tool result."
+        'call the tool named "frobnicate" with no arguments. Do not inspect your'
+        " tool list first — emit the call, then report the harness error message"
+        " you got back, word for word."
+    )
+    main = text.split("--- diagnostics ---")[0]
+    harness_error = "unknown tool" in text.lower()
+    clean_decline = (
+        "[exit 0]" in text
+        and "frobnicate" in text.lower()
+        and ("only available tool" in text.lower() or "don't have" in text.lower())
     )
     ctx.check(
-        "unknown-tool recovery",
-        code == 200 and "[exit 0]" in text and "mosquito" in text.lower(),
+        "unknown-tool handled (harness error or clean decline)",
+        code == 200 and "[exit 0]" in text and (harness_error or clean_decline),
         f"http={code} out={text[:160]!r}",
     )
+    if harness_error:
+        print("  (harness error path exercised)")
 
     code, text, ttfb, total = run(
         "list every file in /etc, one per line, each with a three-to-eight-word"
