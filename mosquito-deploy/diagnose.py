@@ -9,13 +9,15 @@ Validates the whole chain without burning tokens on long runs:
 
 Checks:
   1. agent service /healthz
-  2. site / and site /mosquito console (200 + token embedded)
+  2. site / and site /mosquito console (200 + token embedded + dashboard)
   3. auth: wrong token is rejected (401) on both service and site
   4. model catalog: /models JSON non-empty, default id present
   5. live agent run through the SITE proxy: sh tool echoes a marker, [exit 0]
   6. (optional, needs RENDER_API_KEY) service env contains NVIDIA_API_KEY /
-     MOSQ_TOKEN / MOSQ_PROVIDER and the latest deploy is live at the pushed
-     commit
+     MOSQ_TOKEN / MOSQ_PROVIDER and the latest deploy is live
+  7. --full capability battery: streaming deltas, exit-code reporting,
+     unicode/quote round-trips, multi-step file state, unknown-tool recovery,
+     and a run on a second model from the picker
 
 Exit code 0 = all good; 1 = at least one check failed; 2 = usage error.
 """
@@ -54,6 +56,30 @@ def load_token() -> str:
 
 
 TRANSIENT = {0, 429, 500, 501, 502, 503, 504}
+
+
+def post_stream(
+    url: str, token: str, body: bytes, ctype: str, timeout: float
+) -> tuple[int, str, int]:
+    """POST and read the body incrementally; returns (status, text, chunks)."""
+    req = urllib.request.Request(url, data=body, method="POST")
+    req.add_header("Content-Type", ctype)
+    req.add_header("X-Mosq-Token", token)
+    chunks = 0
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            parts: list[bytes] = []
+            while True:
+                chunk = resp.read(512)
+                if not chunk:
+                    break
+                chunks += 1
+                parts.append(chunk)
+            return resp.status, b"".join(parts).decode("utf-8", "replace"), chunks
+    except urllib.error.HTTPError as exc:
+        return exc.code, exc.read().decode("utf-8", "replace"), chunks
+    except Exception as exc:  # noqa: BLE001
+        return 0, str(exc), chunks
 
 
 def get(
@@ -119,6 +145,94 @@ class Ctx:
             print(f"  FAIL {name}: {detail}")
 
 
+def capability_battery(
+    ctx: Ctx, site: str, token: str, default: str, models: list[str]
+) -> None:
+    """End-to-end capability battery against the deployed agent."""
+
+    def run(
+        task: str, model: str = "", timeout: float = RUN_TIMEOUT
+    ) -> tuple[int, str, int]:
+        payload: dict = {"task": task}
+        if model:
+            payload["model"] = model
+        return post_stream(
+            f"{site}/mosquito",
+            token,
+            json.dumps(payload).encode(),
+            "application/json",
+            timeout,
+        )
+
+    print("7. capability battery (--full)")
+
+    code, text, _ = run(
+        'run the sh tool with command "false". The tool result ends with a line'
+        " like [exit N]. Reply with just the number N."
+    )
+    main = text.split("--- diagnostics ---")[0]
+    ctx.check(
+        "exit-code propagation",
+        code == 200 and "[exit 0]" in text and "1" in main,
+        f"http={code} out={text[:160]!r}",
+    )
+
+    code, text, _ = run(
+        "run the sh tool with command: printf 'a=\"dq\" b=→end' (exactly, keep the"
+        " quotes and the arrow). Reply with the exact tool output only."
+    )
+    main = text.split("--- diagnostics ---")[0]
+    ctx.check(
+        "quotes + unicode round-trip",
+        code == 200 and '"dq"' in main and "→" in main,
+        f"http={code} out={main[:200]!r}",
+    )
+
+    code, text, _ = run(
+        "Use the sh tool three times, in order: 1) append A1 to /tmp/mqcap.txt"
+        " (printf A1 >> /tmp/mqcap.txt), 2) append B2 to the same file, 3) cat the"
+        " file. Reply with the exact cat output."
+    )
+    ctx.check(
+        "multi-step file state",
+        code == 200 and "A1" in text and "B2" in text,
+        f"http={code} out={text[:200]!r}",
+    )
+    code, text, _ = run(
+        "run the sh tool with command: rm -f /tmp/mqcap.txt. Reply done."
+    )
+    ctx.check("cleanup tmp file", code == 200, f"http={code}")
+
+    code, text, _ = run(
+        'call the tool named "frobnicate" with no arguments, look at the error the'
+        " harness returns, then reply with the first word of that tool result."
+    )
+    ctx.check(
+        "unknown-tool recovery",
+        code == 200 and "[exit 0]" in text and "mosquito" in text.lower(),
+        f"http={code} out={text[:160]!r}",
+    )
+
+    alt = next((m for m in models if m != default and "llama" in m.lower()), "")
+    if not alt:
+        alt = next((m for m in models if m != default), "")
+    if alt:
+        code, text, chunks = run(
+            f"run the sh tool with command 'printf {marker}-alt' and reply with the"
+            " exact tool output only.",
+            model=alt,
+        )
+        ctx.check(
+            f"picker switch: run on {alt}",
+            code == 200 and "[exit 0]" in text and marker in text,
+            f"http={code} out={text[:160]!r}",
+        )
+    else:
+        ctx.check(
+            "picker switch: second model available", False, "catalog has one model"
+        )
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--service", default=SERVICE, help="agent service base URL")
@@ -127,6 +241,7 @@ def main() -> int:
         "--token", default="", help="X-Mosq-Token (default: token file/env)"
     )
     ap.add_argument("--skip-run", action="store_true", help="skip the live agent run")
+    ap.add_argument("--full", action="store_true", help="run the capability battery")
     args = ap.parse_args()
 
     token = args.token or load_token()
@@ -134,6 +249,7 @@ def main() -> int:
     site = args.site.rstrip("/")
     ctx = Ctx()
     marker = f"diag-{int(time.time())}"
+    t0 = time.monotonic()
     task = f'run the sh tool with command "printf {marker}" and reply with the exact tool output only'
 
     print(
@@ -191,24 +307,26 @@ def main() -> int:
     ctx.check("default model present", default in models, f"default={default!r}")
 
     if not args.skip_run:
-        print("5. live agent run (site proxy → service → NIM)")
-        t0 = time.monotonic()
-        code, body = post(
+        code, text, chunks = post_stream(
             f"{site}/mosquito",
             token,
             json.dumps({"task": task, "model": default}).encode(),
             "application/json",
             RUN_TIMEOUT,
         )
-        text = body.decode("utf-8", "replace")
         elapsed = time.monotonic() - t0
         ctx.check(
             "agent run exit 0",
-            code == 0 or (code == 200 and "[exit 0]" in text),
+            code == 200 and "[exit 0]" in text,
             f"http={code} out={text[:200]!r}",
         )
         ctx.check("marker round-trip", marker in text, f"out={text[:200]!r}")
-        print(f"  ({elapsed:.1f}s)")
+        ctx.check(
+            "streaming deltas (chunked transport)", chunks >= 2, f"chunks={chunks}"
+        )
+        print(f"  ({elapsed:.1f}s, {chunks} chunks)")
+        if args.full:
+            capability_battery(ctx, site, token, default, models)
 
     if os.environ.get("RENDER_API_KEY"):
         print("6. render service state")

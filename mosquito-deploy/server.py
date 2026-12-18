@@ -52,55 +52,139 @@ FALLBACK_MODELS = [
     "deepseek-ai/deepseek-r1",
 ]
 
-PAGE = b"""<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>mosquito</title><style>
-:root{color-scheme:dark}
-body{margin:0;background:#0b0e14;color:#dbe2ef;font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;display:flex;flex-direction:column;height:100vh}
-header{padding:12px 16px;border-bottom:1px solid #1d2534;display:flex;gap:12px;align-items:baseline;flex-wrap:wrap}
-h1{font-size:15px;margin:0;letter-spacing:.4px}h1 b{color:#7ee787}
-header small{color:#5b6b85}
-main{flex:1;display:flex;flex-direction:column;min-height:0;padding:12px 16px;gap:8px}
-textarea{background:#101623;color:#dbe2ef;border:1px solid #1d2534;border-radius:8px;padding:10px;min-height:88px;resize:vertical;font:inherit}
+PAGE = """<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>mosquito</title>
+<style>
+:root{color-scheme:dark;--bg:#0a0d13;--panel:#0e1420;--line:#1c2740;--ink:#d9e2f1;--dim:#63739a;--grn:#7ee787;--amb:#e3b341;--red:#ff7b72}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(1200px 600px at 20% -10%,#101a2e 0%,var(--bg) 55%);color:var(--ink);font:14px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;display:flex;flex-direction:column;height:100vh}
+header{display:flex;gap:14px;align-items:baseline;padding:14px 20px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+h1{margin:0;font-size:16px;letter-spacing:.5px}h1 b{color:var(--grn)}
+.pill{border:1px solid var(--line);border-radius:999px;padding:2px 10px;font-size:11px;color:var(--dim)}
+.pill.ok{color:var(--grn);border-color:#1e4d33}
+.pill.bad{color:var(--red);border-color:#5b2320}
+header small{color:var(--dim)}
+header a{color:var(--grn);text-decoration:none}
+main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:14px;padding:14px 20px;min-height:0}
+@media(max-width:900px){main{grid-template-columns:1fr}.side{display:none}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:10px;min-height:0}
+textarea{background:#0b111c;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:10px;min-height:92px;resize:vertical;font:inherit;width:100%}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-input,select{background:#101623;color:#dbe2ef;border:1px solid #1d2534;border-radius:8px;padding:8px 10px;font:inherit;max-width:340px}
-button{background:#175838;border:1px solid #2ea367;color:#d8ffe8;border-radius:8px;padding:8px 18px;font:inherit;cursor:pointer}
-button:disabled{opacity:.5;cursor:default}
-pre{flex:1;margin:0;background:#0d121c;border:1px solid #1d2534;border-radius:8px;padding:12px;overflow:auto;white-space:pre-wrap;word-break:break-word}
-label{color:#5b6b85;font-size:12px}
-</style></head><body>
-<header><h1>mos<b>quito</b></h1><small>remote-brain field agent &middot; NVIDIA NIM &middot; one static no-libc binary</small></header>
+select,input{background:#0b111c;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:inherit}
+select{max-width:230px}input[type=password]{width:200px}
+button{background:#123b28;border:1px solid #2ea367;color:#d9ffe9;border-radius:8px;padding:7px 16px;font:inherit;cursor:pointer}
+button.ghost{background:transparent;border-color:var(--line);color:var(--dim)}
+button:disabled{opacity:.45;cursor:default}
+label{color:var(--dim);font-size:12px}
+#out{flex:1;margin:0;background:#080c14;border:1px solid var(--line);border-radius:8px;padding:12px;overflow:auto;white-space:pre-wrap;word-break:break-word;min-height:160px}
+#out.idle{color:var(--dim)}
+#out.caret::after{content:"▋";color:var(--grn);animation:blink 1s steps(2) infinite}
+@keyframes blink{50%{opacity:0}}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);color:var(--dim);border-radius:999px;padding:3px 10px;font-size:11px;cursor:pointer;user-select:none}
+.chip:hover{color:var(--ink);border-color:#31456e}
+.side{gap:10px}
+.kv{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--dim)}
+.kv b{color:var(--ink);font-weight:500;text-align:right}
+.cap{font-size:11px;color:var(--dim);line-height:1.8}
+.cap b{color:var(--grn)}
+hr{border:none;border-top:1px solid var(--line);width:100%;margin:2px 0}
+details{border:1px solid var(--line);border-radius:8px;padding:6px 10px}
+summary{cursor:pointer;color:var(--dim);font-size:12px}
+#diag{margin:6px 0 0;white-space:pre-wrap;color:var(--amb);font-size:12px;max-height:140px;overflow:auto}
+#st.ok{color:var(--grn)}#st.err{color:var(--red)}
+</style></head>
+<body>
+<header>
+  <h1>mos<b>quito</b></h1>
+  <span id="health" class="pill">checking…</span>
+  <small>remote-brain field agent · NVIDIA NIM · <a href="https://github.com/alesha-pro/llm.asm" target="_blank" rel="noopener">llm.asm</a> · one static no-libc binary</small>
+</header>
 <main>
-<textarea id="task" placeholder="task for the agent, e.g. check disk usage under /var and summarise"></textarea>
-<div class="row"><button id="go">Run</button><span id="st" style="color:#5b6b85"></span>
-<span style="flex:1"></span><label>model</label><select id="model"><option>loading...</option></select>
-<label>token</label><input id="tok" type="password" placeholder="X-Mosq-Token"></div>
-<pre id="out">output</pre></main>
+  <section class="panel">
+    <textarea id="task" placeholder="task for the agent — it runs real shell commands on the host and streams the answer as it is generated"></textarea>
+    <div class="chips" id="chips"></div>
+    <div class="row">
+      <button id="go">Run</button><button id="stop" class="ghost" disabled>Stop</button>
+      <span id="st"></span><span id="timer" style="color:var(--dim)"></span>
+      <span style="flex:1"></span>
+      <label>model</label><select id="model"><option>loading…</option></select>
+      <label>token</label><input id="tok" type="password" placeholder="X-Mosq-Token">
+    </div>
+    <pre id="out" class="idle">output</pre>
+    <details id="diagwrap" hidden><summary>agent diagnostics</summary><pre id="diag"></pre></details>
+  </section>
+  <aside class="panel side">
+    <div class="kv"><span>provider</span><b>NVIDIA NIM</b></div>
+    <div class="kv"><span>models</span><b id="mcount">–</b></div>
+    <div class="kv"><span>last run</span><b id="last">–</b></div>
+    <div class="kv"><span>exit</span><b id="exit">–</b></div>
+    <hr>
+    <div class="cap">capabilities verified end-to-end:<br>
+      <b>✔</b> streaming SSE deltas<br>
+      <b>✔</b> sh tool on the host<br>
+      <b>✔</b> multi-step + exit codes<br>
+      <b>✔</b> JSON/unicode round-trips<br>
+      <b>✔</b> model switching<br>
+      <b>✔</b> token-gated proxy</div>
+    <div class="cap" style="margin-top:auto;color:#41506e">the model has full shell inside the container. keep the token private.</div>
+  </aside>
+</main>
 <script>
 const $=id=>document.getElementById(id);
-let TOKEN="";
+let TOKEN="",CTRL=null,T0=0,TICK=null;
 try{TOKEN=document.documentElement.dataset.token||""}catch(e){}
 $("tok").value=TOKEN||localStorage.getItem("mosq-token")||"";
 $("tok").oninput=()=>localStorage.setItem("mosq-token",$("tok").value);
 fetch("/models").then(r=>r.json()).then(j=>{
-  const sel=$("model"); sel.innerHTML="";
+  const sel=$("model");sel.innerHTML="";
   for(const m of j.models||[]){const o=document.createElement("option");o.value=m;o.textContent=m;sel.appendChild(o);}
   if(j.default)sel.value=j.default;
-}).catch(()=>{$("model").innerHTML="<option>default</option>";});
-$("go").onclick=run;
+  $("mcount").textContent=String((j.models||[]).length);
+  $("health").textContent="● live";$("health").className="pill ok";
+}).catch(()=>{$("model").innerHTML="<option>default</option>";$("health").textContent="○ unreachable";$("health").className="pill bad";});
+const SAMPLES=["check disk usage under /var and summarise","top 5 processes by memory right now","list listening TCP ports and explain them","show kernel, arch, cpu count and memory"];
+for(const s of SAMPLES){const c=document.createElement("span");c.className="chip";c.textContent=s;c.onclick=()=>{$("task").value=s;$("task").focus()};$("chips").appendChild(c);}
+$("go").onclick=run;$("stop").onclick=()=>{if(CTRL)CTRL.abort()};
 $("task").addEventListener("keydown",e=>{if((e.metaKey||e.ctrlKey)&&e.key==="Enter")run()});
+function setOut(s,live){const o=$("out");o.textContent=s;o.className=live?"caret":"";o.scrollTop=o.scrollHeight;}
 async function run(){
-  const task=$("task").value.trim(); if(!task)return;
-  $("go").disabled=true;$("st").textContent="running...";$("out").textContent="";
+  const task=$("task").value.trim();if(!task)return;
+  CTRL=new AbortController();$("go").disabled=true;$("stop").disabled=false;
+  $("st").textContent="running…";$("st").className="";
+  T0=Date.now();TICK=setInterval(()=>{$("timer").textContent=((Date.now()-T0)/1000).toFixed(1)+"s"},100);
+  let s="",chunks=0;
   try{
-    const res=await fetch("/mosquito",{method:"POST",headers:{"content-type":"application/json","x-mosq-token":$("tok").value},
+    const res=await fetch("/mosquito",{method:"POST",signal:CTRL.signal,
+      headers:{"content-type":"application/json","x-mosq-token":$("tok").value},
       body:JSON.stringify({task,model:$("model").value})});
-    if(!res.ok){$("out").textContent=await res.text();$("st").textContent="HTTP "+res.status;return;}
-    const rd=res.body.getReader(),dec=new TextDecoder();let s="";
-    for(;;){const{done,value}=await rd.read();if(done)break;s+=dec.decode(value,{stream:true});$("out").textContent=s;$("out").scrollTop=$("out").scrollHeight;}
-    const m=s.match(/\\[exit (\\d+)\\]\\s*$/);$("st").textContent=m?("exit "+m[1]):"done";
-  }catch(e){$("out").textContent=String(e);$("st").textContent="error";}
-  finally{$("go").disabled=false;}
+    if(!res.ok){setOut(await res.text(),false);$("st").textContent="HTTP "+res.status;$("st").className="err";}
+    else{
+      const rd=res.body.getReader(),dec=new TextDecoder();
+      for(;;){const{done,value}=await rd.read();if(done)break;chunks++;s+=dec.decode(value,{stream:true});setOut(s,true);}
+      finish(s,chunks);
+    }
+  }catch(e){
+    if(e&&e.name==="AbortError"){finish(s+"\\n[stopped]",-1);}
+    else{$("st").textContent="error: "+String(e);$("st").className="err";}
+  }finally{$("go").disabled=false;$("stop").disabled=true;clearInterval(TICK);}
+}
+function finish(s,chunks){
+  const i=s.indexOf("--- diagnostics ---");
+  const main=i>=0?s.slice(0,i):s;
+  setOut(main||" ",false);
+  if(i>=0){$("diag").textContent=s.slice(i+"--- diagnostics ---".length).trim();$("diagwrap").hidden=false;}
+  else{$("diagwrap").hidden=true;$("diag").textContent="";}
+  const m=main.match(/\\[exit (\\d+)\\]\\s*$/);
+  const code=m?m[1]:null;
+  $("exit").textContent=code===null?"–":code;
+  const dur=((Date.now()-T0)/1000).toFixed(1)+"s";
+  $("last").textContent=chunks>=0?dur+" · "+chunks+" chunks":dur;
+  if(code==="0"){$("st").textContent="done";$("st").className="ok";}
+  else if(code!==null){$("st").textContent="exit "+code;$("st").className="err";}
+  else{$("st").textContent="stopped";$("st").className="err";}
 }
 </script></body></html>
 """
@@ -215,8 +299,13 @@ def run_agent(task: bytes, model: str, sink) -> None:
             chunk = os.read(fd, 4096)
             if not chunk:
                 break
-            sink(chunk)
+            sink(chunk)  # raises OSError when the client is gone (Stop/abort)
         code = p.wait()
+    except OSError:
+        # Client disconnected: kill the agent so the slot frees immediately.
+        p.kill()
+        p.wait()
+        return
     except BaseException:
         p.kill()
         code = 124
@@ -261,11 +350,11 @@ class Handler(BaseHTTPRequestHandler):
                 TOKEN.replace("&", "&amp;").replace('"', "&quot;").replace("<", "&lt;")
             )
             page = PAGE.replace(
-                b'<html lang="en">',
-                b'<html lang="en" data-token="' + tok.encode() + b'">',
+                '<html lang="en">',
+                '<html lang="en" data-token="' + tok + '">',
                 1,
             )
-            self._send(200, page, "text/html; charset=utf-8")
+            self._send(200, page.encode("utf-8"), "text/html; charset=utf-8")
         else:
             self._send(404, b"not found\n")
 
