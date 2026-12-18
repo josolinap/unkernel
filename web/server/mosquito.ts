@@ -183,7 +183,7 @@ function finish(s){
   const i=s.indexOf("--- diagnostics ---");
   const raw=i>=0?s.slice(0,i):s;
   // Routine step-progress lines are noise; keep only real diagnostics.
-  const diagText=i>=0?s.slice(i+"--- diagnostics ---".length).trim()
+  const diagText=i>=0?s.slice(i+"--- diagnostics ---".length).replace(/\[exit \d+\]\s*$/,"").trim()
     .split("\n").filter(l=>!/^mosquito: step \d+: tool call$/.test(l.trim())).join("\n").trim():"";
   if(diagText){$("diag").textContent=diagText;$("diagwrap").hidden=false;}
   else{$("diagwrap").hidden=true;$("diag").textContent="";}
