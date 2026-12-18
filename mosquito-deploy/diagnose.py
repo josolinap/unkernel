@@ -174,18 +174,28 @@ def capability_battery(
     """End-to-end capability battery against the deployed agent."""
 
     def run(
-        task: str, model: str = "", timeout: float = RUN_TIMEOUT
-    ) -> tuple[int, str, int]:
+        task: str,
+        model: str = "",
+        timeout: float = RUN_TIMEOUT,
+        retries: int = 8,
+    ) -> tuple[int, str, float, float]:
         payload: dict = {"task": task}
         if model:
             payload["model"] = model
-        return post_stream(
-            f"{site}/mosquito",
-            token,
-            json.dumps(payload).encode(),
-            "application/json",
-            timeout,
-        )
+        # retries=8 -> the single-flight slot (429 busy) frees within ~2 min.
+        for attempt in range(retries + 1):
+            code, text, ttfb, total = post_stream(
+                f"{site}/mosquito",
+                token,
+                json.dumps(payload).encode(),
+                "application/json",
+                timeout,
+            )
+            if code == 429 and attempt < retries:
+                time.sleep(10 + 5 * attempt)
+                continue
+            return code, text, ttfb, total
+        return code, text, ttfb, total
 
     print("7. capability battery (--full)")
 
