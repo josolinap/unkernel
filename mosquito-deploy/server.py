@@ -85,18 +85,35 @@ def agent_cmd() -> list[str]:
 
 
 def run_agent(task: bytes, sink) -> None:
-    """Run the binary once, streaming its stdout through sink(bytes)."""
+    """Run the binary once, streaming its stdout through sink(bytes).
+
+    stderr (diagnostics: retries, HTTP errors) is captured and appended after
+    stdout so failures are visible in the stream too.
+    """
     try:
         p = subprocess.Popen(
-            agent_cmd() + ["-q", task.decode("utf-8", "replace")],
+            agent_cmd() + [task.decode("utf-8", "replace")],
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
         )
     except OSError as exc:
         sink(f"mosquito: cannot spawn {BIN}: {exc}\n[exit 127]\n".encode())
         return
-    assert p.stdout is not None
+    assert p.stdout is not None and p.stderr is not None
+    errbuf = bytearray()
+
+    def drain_err() -> None:
+        try:
+            while True:
+                chunk = os.read(p.stderr.fileno(), 4096)
+                if not chunk:
+                    break
+                errbuf.extend(chunk[-4096:])
+        except OSError:
+            pass
+
+    threading.Thread(target=drain_err, daemon=True).start()
     fd = p.stdout.fileno()
     try:
         while True:
@@ -109,6 +126,9 @@ def run_agent(task: bytes, sink) -> None:
         p.kill()
         code = 124
         sink(b"\n[timeout]\n")
+    if errbuf:
+        sink(b"\n--- diagnostics ---\n")
+        sink(bytes(errbuf[-4096:]))
     sink(f"\n[exit {code}]\n".encode())
 
 
