@@ -149,6 +149,18 @@ def nim_models() -> list[str]:
             "tts",
             "asr",
             "moderation",
+            "pii",
+            "video",
+            "image",
+            "vision",
+            "safety",
+            "retina",
+            "depth",
+            "segformer",
+            "detr",
+            "instella",
+            "flux",
+            "whisper",
         )
         for item in data.get("data", []):
             mid = str(item.get("id", ""))
