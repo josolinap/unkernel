@@ -371,8 +371,10 @@ export default defineConfig({
         // kernelPlugin() before Nitro sees them; Vercel's CDN serves them).
         { route: "/distros/**", handler: "./server/distros.ts" },
         // The mosquito field agent (mosquito-deploy/): console + task proxy
-        // to the agent's own Render service (MOSQ_API_URL / MOSQ_TOKEN).
+        // (MOSQ_API_URL / MOSQ_TOKEN), and the model-catalog proxy on the
+        // nested path (Nitro registers one route per handler module).
         { route: "/mosquito", handler: "./server/mosquito.ts" },
+        { route: "/mosquito/**", handler: "./server/mosquito-models.ts" },
       ],
       hooks: {
         compiled(n) {

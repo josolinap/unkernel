@@ -3,17 +3,22 @@
 
 Routes:
     GET  /healthz    liveness: "ok mosquito <version>"
+    GET  /models     JSON {"models": [...], "default": ...} from the NIM API
     GET  /           the console page (streams the run into a <pre>)
-    POST /mosquito   body = task text (or JSON {"task": ...}); the response is
-                     a chunked text stream of the agent's live output (the
-                     binary runs with --stream, so the final answer arrives as
-                     it is generated), ending with a line "[exit N]".
+    POST /mosquito   body = task text (or JSON {"task": ..., "model": ...});
+                     the response is a chunked text stream of the agent's
+                     live output (the binary runs with --stream, so the final
+                     answer arrives as it is generated), ending with a line
+                     "[exit N]".
 
 Auth: when MOSQ_TOKEN is set, every POST must carry a matching
-X-Mosq-Token header (the console page asks for it once and stores it).
+X-Mosq-Token header. The console page embeds the token (this is the owner's
+page — anyone with the URL may run the agent), so the picker works out of the
+box.
 
 The agent executes shell commands inside this container — keep MOSQ_TOKEN
-secret and treat the container as the sandbox.
+secret and treat the container as the sandbox. The NIM key lives only in this
+container's environment (NVIDIA_API_KEY); it is never sent to the browser.
 """
 
 from __future__ import annotations
@@ -22,28 +27,43 @@ import json
 import os
 import subprocess
 import threading
+import time
+import urllib.parse
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 BIN = os.environ.get("MOSQ_BIN", "/usr/local/bin/mosquito")
 TOKEN = os.environ.get("MOSQ_TOKEN", "")
 PROVIDER = os.environ.get("MOSQ_PROVIDER", "nvidia")
 MODEL = os.environ.get("MOSQ_MODEL", "")
+NIM_BASE = os.environ.get("MOSQ_NIM_BASE", "https://integrate.api.nvidia.com/v1")
 TASK_MAX = 8 * 1024
+MODEL_RE = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/._:-")
 
 BUSY = threading.Semaphore(1)
+MODELS_CACHE: tuple[float, list[str]] | None = None
+MODELS_TTL = 600.0
+
+# Fallback picker contents when the NIM catalog cannot be fetched.
+FALLBACK_MODELS = [
+    "nvidia/nemotron-3-ultra-550b-a55b",
+    "meta/llama-3.3-70b-instruct",
+    "qwen/qwen2.5-coder-32b-instruct",
+    "deepseek-ai/deepseek-r1",
+]
 
 PAGE = b"""<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-fit=cover">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>mosquito</title><style>
 :root{color-scheme:dark}
 body{margin:0;background:#0b0e14;color:#dbe2ef;font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;display:flex;flex-direction:column;height:100vh}
-header{padding:12px 16px;border-bottom:1px solid #1d2534;display:flex;gap:12px;align-items:baseline}
+header{padding:12px 16px;border-bottom:1px solid #1d2534;display:flex;gap:12px;align-items:baseline;flex-wrap:wrap}
 h1{font-size:15px;margin:0;letter-spacing:.4px}h1 b{color:#7ee787}
 header small{color:#5b6b85}
 main{flex:1;display:flex;flex-direction:column;min-height:0;padding:12px 16px;gap:8px}
 textarea{background:#101623;color:#dbe2ef;border:1px solid #1d2534;border-radius:8px;padding:10px;min-height:88px;resize:vertical;font:inherit}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-input{background:#101623;color:#dbe2ef;border:1px solid #1d2534;border-radius:8px;padding:8px 10px;font:inherit;width:280px}
+input,select{background:#101623;color:#dbe2ef;border:1px solid #1d2534;border-radius:8px;padding:8px 10px;font:inherit;max-width:340px}
 button{background:#175838;border:1px solid #2ea367;color:#d8ffe8;border-radius:8px;padding:8px 18px;font:inherit;cursor:pointer}
 button:disabled{opacity:.5;cursor:default}
 pre{flex:1;margin:0;background:#0d121c;border:1px solid #1d2534;border-radius:8px;padding:12px;overflow:auto;white-space:pre-wrap;word-break:break-word}
@@ -53,19 +73,28 @@ label{color:#5b6b85;font-size:12px}
 <main>
 <textarea id="task" placeholder="task for the agent, e.g. check disk usage under /var and summarise"></textarea>
 <div class="row"><button id="go">Run</button><span id="st" style="color:#5b6b85"></span>
-<span style="flex:1"></span><label>token</label><input id="tok" type="password" placeholder="X-Mosq-Token"></div>
+<span style="flex:1"></span><label>model</label><select id="model"><option>loading...</option></select>
+<label>token</label><input id="tok" type="password" placeholder="X-Mosq-Token"></div>
 <pre id="out">output</pre></main>
 <script>
 const $=id=>document.getElementById(id);
-$("tok").value=localStorage.getItem("mosq-token")||"";
+let TOKEN="";
+try{TOKEN=document.documentElement.dataset.token||""}catch(e){}
+$("tok").value=TOKEN||localStorage.getItem("mosq-token")||"";
 $("tok").oninput=()=>localStorage.setItem("mosq-token",$("tok").value);
+fetch("/models").then(r=>r.json()).then(j=>{
+  const sel=$("model"); sel.innerHTML="";
+  for(const m of j.models||[]){const o=document.createElement("option");o.value=m;o.textContent=m;sel.appendChild(o);}
+  if(j.default)sel.value=j.default;
+}).catch(()=>{$("model").innerHTML="<option>default</option>";});
 $("go").onclick=run;
 $("task").addEventListener("keydown",e=>{if((e.metaKey||e.ctrlKey)&&e.key==="Enter")run()});
 async function run(){
   const task=$("task").value.trim(); if(!task)return;
   $("go").disabled=true;$("st").textContent="running...";$("out").textContent="";
   try{
-    const res=await fetch("/mosquito",{method:"POST",headers:{"content-type":"text/plain","x-mosq-token":$("tok").value},body:task});
+    const res=await fetch("/mosquito",{method:"POST",headers:{"content-type":"application/json","x-mosq-token":$("tok").value},
+      body:JSON.stringify({task,model:$("model").value})});
     if(!res.ok){$("out").textContent=await res.text();$("st").textContent="HTTP "+res.status;return;}
     const rd=res.body.getReader(),dec=new TextDecoder();let s="";
     for(;;){const{done,value}=await rd.read();if(done)break;s+=dec.decode(value,{stream:true});$("out").textContent=s;$("out").scrollTop=$("out").scrollHeight;}
@@ -77,14 +106,68 @@ async function run(){
 """
 
 
-def agent_cmd() -> list[str]:
+def agent_cmd(model: str = "") -> list[str]:
     cmd = [BIN, "--provider", PROVIDER, "--stream"]
-    if MODEL:
-        cmd += ["--model", MODEL]
+    chosen = model or MODEL
+    if chosen:
+        cmd += ["--model", chosen]
     return cmd
 
 
-def run_agent(task: bytes, sink) -> None:
+def nim_models() -> list[str]:
+    """Chat-capable model ids from the NIM catalog (cached), with fallback."""
+    global MODELS_CACHE
+    now = time.monotonic()
+    if MODELS_CACHE and now - MODELS_CACHE[0] < MODELS_TTL:
+        return MODELS_CACHE[1]
+    models: list[str] = []
+    try:
+        req = urllib.request.Request(
+            f"{NIM_BASE}/models",
+            headers={"Authorization": f"Bearer {os.environ.get('NVIDIA_API_KEY', '')}"},
+        )
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            data = json.loads(resp.read().decode("utf-8", "replace"))
+        skip = (
+            "embed",
+            "rerank",
+            "guard",
+            "clip",
+            "ocr",
+            "speech",
+            "audio",
+            "diffusion",
+            "stable-",
+            "yolo",
+            "vit",
+            "nemoretriever",
+            "paddle",
+            "deplot",
+            "neva",
+            "vila",
+            "sdxl",
+            "tts",
+            "asr",
+            "moderation",
+        )
+        for item in data.get("data", []):
+            mid = str(item.get("id", ""))
+            if not mid or any(s in mid.lower() for s in skip):
+                continue
+            models.append(mid)
+        models.sort()
+    except Exception:
+        models = []
+    if not models:
+        models = list(FALLBACK_MODELS)
+    default = MODEL or FALLBACK_MODELS[0]
+    if default not in models:
+        models.insert(0, default)
+    MODELS_CACHE = (now, models)
+    return models
+
+
+def run_agent(task: bytes, model: str, sink) -> None:
     """Run the binary once, streaming its stdout through sink(bytes).
 
     stderr (diagnostics: retries, HTTP errors) is captured and appended after
@@ -92,7 +175,7 @@ def run_agent(task: bytes, sink) -> None:
     """
     try:
         p = subprocess.Popen(
-            agent_cmd() + [task.decode("utf-8", "replace")],
+            agent_cmd(model) + [task.decode("utf-8", "replace")],
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -152,22 +235,42 @@ class Handler(BaseHTTPRequestHandler):
         return not TOKEN or self.headers.get("X-Mosq-Token") == TOKEN
 
     def do_GET(self):
-        path = self.path.split("?", 1)[0]
+        parts = self.path.split("?", 1)
+        path = parts[0]
         if path == "/healthz":
             self._send(200, b"ok mosquito\n")
+        elif path == "/models":
+            body = json.dumps(
+                {"models": nim_models(), "default": MODEL or FALLBACK_MODELS[0]}
+            ).encode()
+            self._send(200, body, "application/json")
         elif path == "/":
-            self._send(200, PAGE, "text/html; charset=utf-8")
+            tok = (
+                TOKEN.replace("&", "&amp;").replace('"', "&quot;").replace("<", "&lt;")
+            )
+            page = PAGE.replace(
+                b'<html lang="en">',
+                b'<html lang="en" data-token="' + tok.encode() + b'">',
+                1,
+            )
+            self._send(200, page, "text/html; charset=utf-8")
         else:
             self._send(404, b"not found\n")
 
     def do_POST(self):
-        path = self.path.split("?", 1)[0]
+        parts = self.path.split("?", 1)
+        path = parts[0]
         if path not in ("/mosquito", "/run"):
             self._send(404, b"not found\n")
             return
         if not self._authorized():
             self._send(401, b"mosquito: bad or missing X-Mosq-Token\n")
             return
+        model = ""
+        if len(parts) > 1:
+            for kv in parts[1].split("&"):
+                if kv.startswith("model="):
+                    model = urllib.parse.unquote(kv[6:])
         try:
             n = int(self.headers.get("Content-Length") or 0)
         except ValueError:
@@ -178,9 +281,11 @@ class Handler(BaseHTTPRequestHandler):
                 parsed = json.loads(raw.decode("utf-8", "replace"))
                 if isinstance(parsed, dict):
                     raw = str(parsed.get("task", "")).encode()
+                    model = str(parsed.get("model", "") or model)
             except (ValueError, UnicodeDecodeError):
                 pass
         task = raw.strip()
+        model = "".join(c for c in model if c in MODEL_RE)[:128]
         if not task:
             self._send(400, b"mosquito: empty task\n")
             return
@@ -204,7 +309,7 @@ class Handler(BaseHTTPRequestHandler):
                 except OSError:
                     pass
 
-            run_agent(task, sink)
+            run_agent(task, model, sink)
             self.wfile.write(b"0\r\n\r\n")
         finally:
             BUSY.release()
