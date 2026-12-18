@@ -65,37 +65,44 @@ def post_stream(
 
     ttfb = seconds to the first body byte, total = seconds to the last one.
     A streamed answer has ttfb meaningfully below total for long outputs.
+    An empty 200 (instance swapped mid-request) is retried as transient.
     """
-    req = urllib.request.Request(url, data=body, method="POST")
-    req.add_header("Content-Type", ctype)
-    req.add_header("X-Mosq-Token", token)
-    t0 = time.monotonic()
-    ttfb = 0.0
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            parts: list[bytes] = []
-            while True:
-                chunk = resp.read(256)
-                if not chunk:
-                    break
-                if not parts:
-                    ttfb = time.monotonic() - t0
-                parts.append(chunk)
-            return (
-                resp.status,
-                b"".join(parts).decode("utf-8", "replace"),
+    last: tuple[int, str, float, float] = (0, "", 0.0, 0.0)
+    for attempt in range(3):
+        req = urllib.request.Request(url, data=body, method="POST")
+        req.add_header("Content-Type", ctype)
+        req.add_header("X-Mosq-Token", token)
+        t0 = time.monotonic()
+        ttfb = 0.0
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                parts: list[bytes] = []
+                while True:
+                    chunk = resp.read(256)
+                    if not chunk:
+                        break
+                    if not parts:
+                        ttfb = time.monotonic() - t0
+                    parts.append(chunk)
+                last = (
+                    resp.status,
+                    b"".join(parts).decode("utf-8", "replace"),
+                    ttfb,
+                    time.monotonic() - t0,
+                )
+        except urllib.error.HTTPError as exc:
+            last = (
+                exc.code,
+                exc.read().decode("utf-8", "replace"),
                 ttfb,
                 time.monotonic() - t0,
             )
-    except urllib.error.HTTPError as exc:
-        return (
-            exc.code,
-            exc.read().decode("utf-8", "replace"),
-            ttfb,
-            time.monotonic() - t0,
-        )
-    except Exception as exc:  # noqa: BLE001
-        return 0, str(exc), ttfb, time.monotonic() - t0
+        except Exception as exc:  # noqa: BLE001
+            last = 0, str(exc), ttfb, time.monotonic() - t0
+        if last[0] != 200 or last[1].strip() or attempt == 2:
+            return last
+        time.sleep(4 + 4 * attempt)
+    return last
 
 
 def get(
@@ -241,9 +248,27 @@ def capability_battery(
     )
     print(f"  (streaming: ttfb {ttfb:.2f}s, total {total:.2f}s)")
 
-    alt = next((m for m in models if m != default and "llama" in m.lower()), "")
-    if not alt:
-        alt = next((m for m in models if m != default), "")
+    # Prefer chat-instruct families; base-completion models (e.g. starcoder)
+    # cannot do tool loops, so they are not valid picker-switch candidates.
+    preferred = (
+        "llama-3.3",
+        "llama-3.1",
+        "nemotron-3.5-lightning",
+        "nemotron-3-nano",
+        "qwen",
+        "deepseek",
+        "mistral",
+        "kimi",
+        "minimax",
+        "gemma",
+        "instruct",
+        "chat",
+    )
+    alt = ""
+    for family in preferred:
+        alt = next((m for m in models if m != default and family in m.lower()), "")
+        if alt:
+            break
     if alt:
         code, text, _ttfb, _total = run(
             f"run the sh tool with command 'printf {marker}-alt' and reply with the"
