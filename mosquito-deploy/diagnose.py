@@ -88,7 +88,12 @@ def post_stream(
                 time.monotonic() - t0,
             )
     except urllib.error.HTTPError as exc:
-        return exc.code, exc.read().decode("utf-8", "replace"), ttfb, time.monotonic() - t0
+        return (
+            exc.code,
+            exc.read().decode("utf-8", "replace"),
+            ttfb,
+            time.monotonic() - t0,
+        )
     except Exception as exc:  # noqa: BLE001
         return 0, str(exc), ttfb, time.monotonic() - t0
 
@@ -157,7 +162,7 @@ class Ctx:
 
 
 def capability_battery(
-    ctx: Ctx, site: str, token: str, default: str, models: list[str]
+    ctx: Ctx, site: str, token: str, default: str, models: list[str], marker: str
 ) -> None:
     """End-to-end capability battery against the deployed agent."""
 
