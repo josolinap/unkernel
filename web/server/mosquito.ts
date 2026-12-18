@@ -182,9 +182,13 @@ async function run(){
 function finish(s){
   const i=s.indexOf("--- diagnostics ---");
   const raw=i>=0?s.slice(0,i):s;
-  if(i>=0){$("diag").textContent=s.slice(i+"--- diagnostics ---".length).trim();$("diagwrap").hidden=false;}
+  // Routine step-progress lines are noise; keep only real diagnostics.
+  const diagText=i>=0?s.slice(i+"--- diagnostics ---".length).trim()
+    .split("\n").filter(l=>!/^mosquito: step \d+: tool call$/.test(l.trim())).join("\n").trim():"";
+  if(diagText){$("diag").textContent=diagText;$("diagwrap").hidden=false;}
   else{$("diagwrap").hidden=true;$("diag").textContent="";}
-  const m=raw.match(/\[exit (\d+)\]\s*$/);
+  // The exit line is emitted after the diagnostics block: match on the whole stream.
+  const m=s.match(/\[exit (\d+)\]\s*$/);
   let main=raw.replace(/\s*\[(?:exit \d+|stopped)\]\s*$/,"").replace(/^\s+/,"");
   if(!main.trim())main="(no output)";
   setOut(main,false);
