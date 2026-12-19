@@ -112,12 +112,12 @@
     '<circle class="eye" cx="45.8" cy="19.6" r="1.05"/>' +
     '<path class="pr" d="M48 21.2 L59 24"/>' +
     '<path class="an" d="M45 17.3 C47 13.8 49.6 12.9 51.6 13.4"/>' +
-    '<path class="lg l1" d="M37.5 25.5 L43.5 31.5 L46.5 37.5"/>' +
-    '<path class="lg l2" d="M33 26.5 L35 32.5 L33.5 38.5"/>' +
-    '<path class="lg l3" d="M28 27 L26 33 L22.5 37.5"/>' +
-    '<path class="lg l4" d="M24 25.5 L20.5 30.5 L16.5 33.5"/>' +
-    '<path class="lg l5" d="M21.5 23 L15.5 26.5 L11 27.5"/>' +
-    '<path class="lg l6" d="M20.5 20.5 L13.5 22 L9 21"/>' +
+    '<path class="lg l1" d="M37.5 25.5 L37.5 48"/>' +
+    '<path class="lg l2" d="M33 26.5 L31 48"/>' +
+    '<path class="lg l3" d="M28 27 L26 48"/>' +
+    '<path class="lg l4" d="M24 25.5 L19 48"/>' +
+    '<path class="lg l5" d="M21.5 23 L12 48"/>' +
+    '<path class="lg l6" d="M20.5 20.5 L9 48"/>' +
     "</svg>";
 
   /* ---------- toasts ---------- */
@@ -636,8 +636,8 @@
       body.textContent = "(no output)";
     }
     d.appendChild(body);
-    if (m.live) {
-      // the walker patrols under the streaming answer while it is live
+    if (m.role === "assistant") {
+      // the walker patrols under every assistant answer
       const tr = document.createElement("div");
       tr.className = "mosq-track";
       tr.innerHTML = '<span class="mosq-walk">' + mosqSVG(true) + "</span>";
