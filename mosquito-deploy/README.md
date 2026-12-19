@@ -1,9 +1,12 @@
-# mosquito on Render
+# mosquito deployment (Render demo + host install)
 
 The [`llm.asm` mosquito](https://github.com/alesha-pro/llm.asm) field agent —
 one static no-libc x86-64 binary (`0` crates, `0` libc, `0` heap alloc, ~60 KB)
-— deployed as a web service: a stdlib-only Python wrapper (`server.py`) runs
-the committed binary and streams its `--stream` output to the browser or curl.
+— deployed two ways from this directory: a stdlib-only Python wrapper
+(`server.py`) runs the committed binary and streams its `--stream` output to
+the browser or curl. On Render the wrapper lives in a container; on a host
+install (`host/install.sh`) it runs directly on the machine, as root, so the
+agent sees the real host (`ps`, `ip`, `/`, `systemctl`, `pct`, `docker`, ...).
 
 The model is NVIDIA NIM (`https://integrate.api.nvidia.com/v1`, provider preset
 `nvidia`, default model `nvidia/nemotron-3-ultra-550b-a55b`); the key lives in
@@ -56,6 +59,32 @@ curl -sN https://<service>.onrender.com/mosquito \
   -d '{"task":"check disk usage under /var and summarise","model":"nvidia/nemotron-3-ultra-550b-a55b"}'
 ```
 
+## Host install (real host access)
+
+The Render service is a container: the model can only see that container.
+mosquito is designed to control the machine it runs on, so to give it the
+actual host, install it directly on a Linux machine:
+
+```sh
+sudo ./host/install.sh --token "$(cat ~/.mosq-token)" \
+  --provider nvidia --model nvidia/nemotron-3-ultra-550b-a55b
+```
+
+`NVIDIA_API_KEY` is read from the environment (or pass `--key`). The installer
+copies the binary, `server.py` and `ui/` to `/opt/mosquito`, writes
+`/etc/mosquito.env` (0600, token + key + bind/port), installs
+`mosquito.service` (systemd, runs as root so the `sh` tool has full host
+control), starts it, and waits for `/healthz`. Re-running keeps existing
+secrets; `--uninstall` stops the service and removes everything.
+
+Options: `--bind ADDR` (default `0.0.0.0`), `--port N` (default `8787`),
+`--provider`, `--model`, `--prefix`, `--token`, `--key`. On a Proxmox host the
+agent can also drive `pct`/`qm`, so it manages containers and VMs, not just
+files and processes. Reach the console at `http://<host>:8787/` over a private
+network (tailnet/LAN); bind/ firewall it so it is never on the public internet
+unless you deliberately front it with TLS + auth. To point the public site at
+a deliberately exposed host wrapper, set the site's `MOSQ_API_URL` to it.
+
 ## `/mosquito` on the site
 
 `web/server/mosquito.ts` + `web/server/mosquito-models.ts` (the unkernel site,
@@ -83,5 +112,16 @@ The token is read from `~/.opencode/state/mosq-token.txt`, `~/.mosq-token`, or
 
 ## Safety
 
-The model drives a real shell **inside this container**. Keep `MOSQ_TOKEN`
-secret; the container (not your host) is the sandbox.
+The model drives a real shell **as the user running the wrapper** — that is
+the product.
+
+- **Render demo:** the wrapper runs in the service container, so the container
+  is the boundary (and the sandbox). The NIM key stays in the container env.
+- **Host install:** the wrapper runs as root on the machine itself. The model
+  sees host processes, interfaces, filesystems, services and containers.
+  Treat `MOSQ_TOKEN` as a root password: keep it secret, bind to a private
+  interface (`--bind`) or firewall the port, and do not expose it publicly
+  without TLS + auth in front.
+
+Either way the NIM key lives in the service environment (`NVIDIA_API_KEY`) and
+is never sent to the browser.

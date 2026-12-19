@@ -18,9 +18,13 @@ X-Mosq-Token header. The console page embeds the token (this is the owner's
 page — anyone with the URL may run the agent), so the picker works out of the
 box.
 
-The agent executes shell commands inside this container — keep MOSQ_TOKEN
-secret and treat the container as the sandbox. The NIM key lives only in this
-container's environment (NVIDIA_API_KEY); it is never sent to the browser.
+The agent executes shell commands as the user running this wrapper. On the
+Render demo that user lives inside the service container, so the container is
+the boundary. On a host install (host/install.sh) the wrapper runs as root on
+the machine itself: the model sees the host's processes, interfaces,
+filesystems, services and containers — that is the point of the field agent.
+Keep MOSQ_TOKEN secret either way. The NIM key lives only in the service
+environment (NVIDIA_API_KEY); it is never sent to the browser.
 """
 
 from __future__ import annotations
@@ -329,8 +333,11 @@ class Handler(BaseHTTPRequestHandler):
 
 def main() -> None:
     port = int(os.environ.get("PORT", "10000"))
-    srv = ThreadingHTTPServer(("0.0.0.0", port), Handler)
-    print(f"mosquito wrapper listening on :{port} (provider={PROVIDER})", flush=True)
+    bind = os.environ.get("MOSQ_BIND", "0.0.0.0")
+    srv = ThreadingHTTPServer((bind, port), Handler)
+    print(
+        f"mosquito wrapper listening on {bind}:{port} (provider={PROVIDER})", flush=True
+    )
     srv.serve_forever()
 
 

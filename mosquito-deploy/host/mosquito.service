@@ -1,0 +1,19 @@
+# mosquito field agent — real-host mode.
+# Installed by host/install.sh; secrets live in @ENV_FILE@ (0600).
+[Unit]
+Description=mosquito field agent (host shell control)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile=@ENV_FILE@
+ExecStart=@PYTHON@ -u @PREFIX@/server.py
+WorkingDirectory=@PREFIX@
+Restart=always
+RestartSec=3
+# Host control is the product: the model's sh tool runs as this user.
+User=root
+
+[Install]
+WantedBy=multi-user.target

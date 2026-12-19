@@ -672,7 +672,7 @@
     e.className = "empty";
     e.innerHTML =
       '<div class="mark">~$</div><h2>What should mosquito run?</h2>' +
-      "<p>Ask in plain language — it runs real commands in the field container and streams the output back.</p>" +
+      "<p>Ask in plain language — it runs real commands on its host and streams the output back.</p>" +
       '<div class="chips"></div>' +
       '<div class="tips">one run at a time · tasks up to 8 KiB · <kbd>/</kbd> focus · <kbd>Ctrl</kbd>+<kbd>K</kbd> search chats · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd> new chat</div>';
     const chips = e.querySelector(".chips");
