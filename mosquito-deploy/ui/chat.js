@@ -24,12 +24,6 @@
   const LEGACY = "mosq-chat-v2";
   const MAX_CHATS = 60;
   const LIMIT = 8 * 1024; // TASK_MAX in server.py (UTF-8 bytes)
-  const SAMPLES = [
-    ["disk usage", "check disk usage under /var and summarise"],
-    ["memory hogs", "top 5 processes by memory right now"],
-    ["listening ports", "list listening TCP ports and explain them"],
-    ["host facts", "show kernel, arch, cpu count and memory"],
-  ];
 
   /* ---------- small helpers ---------- */
   const esc = (s) =>
@@ -105,6 +99,26 @@
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-+|-+$/g, "")
       .slice(0, 40) || "chat";
+
+  /* ---------- the mosquito (inline SVG, theme colors via currentColor) ---------- */
+  const mosqSVG = (walking) =>
+    '<svg class="mosq' +
+    (walking ? " walk" : "") +
+    '" viewBox="0 0 64 44" aria-hidden="true" focusable="false">' +
+    '<ellipse class="w w1" cx="27" cy="11" rx="12.5" ry="5.6"/>' +
+    '<ellipse class="w w2" cx="33" cy="13.5" rx="12.5" ry="5.6"/>' +
+    '<ellipse class="bd" cx="30" cy="22" rx="11" ry="5.2"/>' +
+    '<circle class="hd" cx="44.5" cy="20.5" r="3.6"/>' +
+    '<circle class="eye" cx="45.8" cy="19.6" r="1.05"/>' +
+    '<path class="pr" d="M48 21.2 L59 24"/>' +
+    '<path class="an" d="M45 17.3 C47 13.8 49.6 12.9 51.6 13.4"/>' +
+    '<path class="lg l1" d="M37.5 25.5 L43.5 31.5 L46.5 37.5"/>' +
+    '<path class="lg l2" d="M33 26.5 L35 32.5 L33.5 38.5"/>' +
+    '<path class="lg l3" d="M28 27 L26 33 L22.5 37.5"/>' +
+    '<path class="lg l4" d="M24 25.5 L20.5 30.5 L16.5 33.5"/>' +
+    '<path class="lg l5" d="M21.5 23 L15.5 26.5 L11 27.5"/>' +
+    '<path class="lg l6" d="M20.5 20.5 L13.5 22 L9 21"/>' +
+    "</svg>";
 
   /* ---------- toasts ---------- */
   function toast(msg, kind) {
@@ -622,6 +636,13 @@
       body.textContent = "(no output)";
     }
     d.appendChild(body);
+    if (m.live) {
+      // the walker patrols under the streaming answer while it is live
+      const tr = document.createElement("div");
+      tr.className = "mosq-track";
+      tr.innerHTML = '<span class="mosq-walk">' + mosqSVG(true) + "</span>";
+      d.appendChild(tr);
+    }
 
     const meta = document.createElement("div");
     meta.className = "meta";
@@ -671,37 +692,9 @@
     const e = document.createElement("div");
     e.className = "empty";
     e.innerHTML =
-      '<div class="mark">~$</div><h2>What should mosquito run?</h2>' +
-      "<p>Ask in plain language — it runs real commands on its host and streams the output back.</p>" +
-      '<div class="chips"></div>' +
-      '<div class="tips">one run at a time · tasks up to 8 KiB · <kbd>/</kbd> focus · <kbd>Ctrl</kbd>+<kbd>K</kbd> search chats · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd> new chat</div>';
-    const chips = e.querySelector(".chips");
-    for (const [label, task] of SAMPLES) {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = "chip";
-      const ar = document.createElement("span");
-      ar.className = "ar";
-      ar.setAttribute("aria-hidden", "true");
-      ar.textContent = "›";
-      const sp = document.createElement("span");
-      const st = document.createElement("span");
-      st.textContent = label;
-      const sd = document.createElement("small");
-      sd.textContent = task;
-      sp.append(st, sd);
-      b.append(ar, sp);
-      b.onclick = () => {
-        const c = activeChat();
-        inEl.value = task;
-        c.draft = task;
-        saveSoon();
-        grow();
-        updateCount();
-        inEl.focus();
-      };
-      chips.appendChild(b);
-    }
+      '<div class="mosq-hero" role="img" aria-label="mosquito">' +
+      mosqSVG(false) +
+      "</div>";
     return e;
   }
 
