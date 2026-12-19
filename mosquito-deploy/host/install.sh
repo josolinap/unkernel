@@ -164,7 +164,8 @@ sed -e "s|@PREFIX@|$PREFIX|g" \
 chmod 644 "$UNIT_FILE"
 
 systemctl daemon-reload
-systemctl enable --now mosquito
+systemctl enable mosquito
+systemctl restart mosquito # also picks up updated files on re-runs
 
 CHECK_HOST="$BIND"
 case "$CHECK_HOST" in 0.0.0.0 | :: | "") CHECK_HOST=127.0.0.1 ;; esac
