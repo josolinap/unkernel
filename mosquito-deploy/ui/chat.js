@@ -114,6 +114,55 @@
     '<path class="lg l6" d="M20.5 20.5 L9 48"/>' +
     "</svg>";
 
+  /* ---------- background: oversized leg lines over the whole view ---------- */
+  function drawBg() {
+    const el = $("bg");
+    if (!el) return;
+    const w = Math.max(320, window.innerWidth);
+    const h = Math.max(320, window.innerHeight);
+    let seed = 0x9e3779b9;
+    const rnd = () => {
+      seed = (seed + 0x6d2b79f5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    const out = [
+      '<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 ' +
+        w + " " + h + '" aria-hidden="true" focusable="false">',
+    ];
+    const line = (x1, y1, x2, y2, wd, op) =>
+      out.push(
+        '<line x1="' + x1.toFixed(1) + '" y1="' + y1.toFixed(1) +
+        '" x2="' + x2.toFixed(1) + '" y2="' + y2.toFixed(1) +
+        '" stroke-width="' + wd.toFixed(2) + '" stroke-opacity="' + op.toFixed(3) + '"/>',
+      );
+    const branch = (x, y, ang, len, wd, depth) => {
+      const x2 = x + Math.cos(ang) * len;
+      const y2 = y + Math.sin(ang) * len;
+      line(x, y, x2, y2, wd, 0.035 + depth * 0.022);
+      if (depth <= 0 || len < 26) return;
+      const n = depth > 2 ? 2 : 3;
+      for (let i = 0; i < n; i++) {
+        const off = (i - (n - 1) / 2) * (0.3 + rnd() * 0.22);
+        branch(x2, y2, ang + off, len * (0.52 + rnd() * 0.16), wd * 0.62, depth - 1);
+      }
+    };
+    const ax = w * 0.06;
+    const ay = h * 0.94;
+    const span = Math.hypot(w, h);
+    for (let i = 0; i < 7; i++) {
+      const a = -Math.PI / 2 + (i - 3) * 0.15 + (rnd() - 0.5) * 0.06;
+      branch(ax, ay, a, span * (0.62 + rnd() * 0.3), 3.4, 3);
+    }
+    out.push(
+      '<rect x="' + (ax - 7).toFixed(1) + '" y="' + (ay - 7).toFixed(1) +
+        '" width="14" height="14" fill="currentColor" opacity="0.07"/>',
+    );
+    out.push("</svg>");
+    el.innerHTML = out.join("");
+  }
+
   /* ---------- toasts ---------- */
   function toast(msg, kind) {
     const host = $("toasts");
@@ -685,10 +734,6 @@
   function emptyState() {
     const e = document.createElement("div");
     e.className = "empty";
-    e.innerHTML =
-      '<div class="mosq-hero" role="img" aria-label="mosquito">' +
-      mosqSVG(false) +
-      "</div>";
     return e;
   }
 
@@ -1534,6 +1579,8 @@
   window.addEventListener("beforeunload", save);
 
   /* ---------- init ---------- */
+  drawBg();
+  window.addEventListener("resize", drawBg);
   applyTheme(theme);
   try {
     if (localStorage.getItem("mosq-side") === "collapsed")

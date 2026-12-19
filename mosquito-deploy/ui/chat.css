@@ -29,14 +29,19 @@ button,input,select,textarea{font:inherit;color:inherit}
 [hidden]{display:none!important}
 
 /* ---------- shell ---------- */
-.app{display:grid;grid-template-columns:264px minmax(0,1fr);height:100dvh;width:100%}
+.app{display:grid;grid-template-columns:264px minmax(0,1fr);height:100dvh;width:100%;position:relative;z-index:1}
+/* background: oversized leg lines covering the whole view */
+.bg{position:fixed;inset:0;z-index:0;overflow:hidden;pointer-events:none;color:var(--grn)}
+.bg svg{display:block;width:100%;height:100%;animation:bgdrift 26s ease-in-out infinite alternate}
+.bg line{stroke:currentColor;stroke-linecap:round}
+@keyframes bgdrift{from{transform:translate3d(-1.2%,0,0) scale(1)}to{transform:translate3d(1.2%,-1%,0) scale(1.03)}}
 .app.collapsed{grid-template-columns:0 minmax(0,1fr)}
 .app.collapsed .side{display:none}
 .main{position:relative;display:flex;flex-direction:column;min-width:0;height:100dvh}
 
 /* ---------- sidebar ---------- */
 .side{
-  display:flex;flex-direction:column;min-height:0;background:var(--side);
+  display:flex;flex-direction:column;min-height:0;background:color-mix(in srgb,var(--side) 90%,transparent);
   border-right:1px solid var(--line);
 }
 .side-head{display:flex;gap:6px;align-items:center;padding:10px 10px 8px}
@@ -214,8 +219,6 @@ details.diag pre{color:var(--amber);white-space:pre-wrap;margin:5px 0 0;backgrou
 
 /* empty state: just the mosquito */
 .empty{margin:auto;text-align:center;max-width:620px;padding:18px 4px 30px}
-.mosq-hero{width:170px;height:120px;margin:24vh auto 0;color:var(--grn);opacity:.92;animation:mosqfloat 3.6s ease-in-out infinite}
-@keyframes mosqfloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-9px)}}
 kbd{
   border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 4px;
   font:inherit;font-size:10px;color:var(--dim);background:var(--panel)
