@@ -3,30 +3,67 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
 <title>mosquito</title>
 <style>/*__CSS__*/</style>
 </head>
 <body>
-<header>
-  <h1>mos<b>quito</b></h1>
-  <span id="health" class="pill">checking…</span>
-  <small>an agent that runs real commands on its host</small>
-  <span class="spacer"></span>
-  <select id="model" title="model"><option>loading…</option></select>
-  <button id="newchat" class="ghost" title="start a new conversation">new chat</button>
-  <details class="adv"><summary>token</summary><input id="tok" type="password" placeholder="X-Mosq-Token"></details>
-</header>
-<main id="log" aria-live="polite">
-  <div id="empty">
-    <p class="hint">ask mosquito to do something on this host</p>
-    <div class="chips" id="chips"></div>
+<div class="app" id="app">
+  <aside class="side" id="side" aria-label="Conversations">
+    <div class="side-head">
+      <button id="newchat" class="new-chat" title="New chat (Ctrl+Shift+O)"><span aria-hidden="true">＋</span> New chat</button>
+      <button id="closeside" class="icon-btn side-close" type="button" aria-label="Close conversations" title="Close">✕</button>
+    </div>
+    <div class="side-search">
+      <input id="q" type="search" placeholder="Search chats  (Ctrl+K)" autocomplete="off" spellcheck="false" aria-label="Search conversations">
+    </div>
+    <nav id="chats" class="chats" aria-label="Conversation history"></nav>
+    <div class="side-foot">
+      <span id="chatcount" class="dim"></span>
+      <button id="export" class="mini ghost" type="button" title="Export this chat as Markdown">↓ export</button>
+    </div>
+  </aside>
+  <div class="scrim" id="scrim" aria-hidden="true"></div>
+  <div class="main">
+    <header class="top">
+      <button id="openside" class="icon-btn menu" type="button" aria-label="Conversations" title="Conversations (toggle sidebar)">☰</button>
+      <h1>mos<b>quito</b></h1>
+      <button id="health" class="pill" type="button" title="Recheck the agent service">checking…</button>
+      <small class="tag">an agent that runs real commands on its host</small>
+      <span class="spacer"></span>
+      <label class="model-wrap" title="Model (type to filter)">
+        <span class="sr">Model</span>
+        <input id="model" list="models" placeholder="model…" autocomplete="off" spellcheck="false">
+        <datalist id="models"></datalist>
+      </label>
+      <details class="adv" id="adv">
+        <summary title="X-Mosq-Token">token</summary>
+        <div class="tok-pop">
+          <label class="sr" for="tok">X-Mosq-Token</label>
+          <input id="tok" type="password" placeholder="X-Mosq-Token" autocomplete="off">
+          <button id="savetok" class="mini" type="button">save</button>
+        </div>
+      </details>
+      <button id="theme" class="icon-btn" type="button" aria-label="Toggle light or dark theme" title="Toggle theme">◐</button>
+    </header>
+    <main id="log" class="log" role="log" aria-label="Conversation"></main>
+    <span id="sr-status" class="sr" aria-live="polite"></span>
+    <button id="tobottom" class="to-bottom" type="button" hidden>↓ Latest</button>
+    <footer class="composer">
+      <div class="box">
+        <textarea id="in" rows="1" placeholder="message mosquito…  (Enter to send · Shift+Enter newline · / to focus)" aria-label="Message mosquito"></textarea>
+        <div class="box-foot">
+          <span id="count" class="count" title="Task size limit: 8 KiB (8192 bytes, UTF-8)">0 B</span>
+          <span class="keys dim" aria-hidden="true"><kbd>Enter</kbd> send · <kbd>Shift</kbd>+<kbd>Enter</kbd> newline</span>
+          <span class="spacer"></span>
+          <button id="stop" class="ghost" type="button" disabled>Stop</button>
+          <button id="send" type="button">Send</button>
+        </div>
+      </div>
+    </footer>
   </div>
-</main>
-<footer>
-  <textarea id="in" rows="1" placeholder="message mosquito…  (Enter to send, Shift+Enter for a newline)"></textarea>
-  <button id="send">Send</button>
-  <button id="stop" class="ghost" disabled>Stop</button>
-</footer>
+</div>
+<div id="toasts" class="toasts" aria-live="polite"></div>
 <script>//__JS__</script>
 </body>
 </html>

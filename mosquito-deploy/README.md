@@ -28,18 +28,26 @@ so later turns remember earlier ones without any change to the mosquito binary.
 
 The console is plain assets in [`ui/`](ui/), not embedded in code:
 
-| File          | Role                                                                    |
-| ------------- | ----------------------------------------------------------------------- |
-| `page.html`   | shell with `/*__CSS__*/`, `//__JS__`, `__MODELS_URL__` placeholders     |
-| `chat.css`    | styles                                                                  |
-| `chat.js`     | chat logic (transcript, streaming, stop, markdown-lite, persisted chat) |
-| `generate.py` | composes the page into `web/server/mosquito.ts` for the site            |
+| File          | Role                                                                 |
+| ------------- | -------------------------------------------------------------------- |
+| `page.html`   | shell with `/*__CSS__*/`, `//__JS__`, `__MODELS_URL__` placeholders  |
+| `chat.css`    | styles (dark/light themes, sidebar drawer, markdown, live state)     |
+| `chat.js`     | chat logic (multi-chat history, streaming markdown, stop, drafts,    |
+|               | search/rename/delete/export, copy/edit/regenerate, theme, shortcuts) |
+| `generate.py` | composes the page into `web/server/mosquito.ts` for the site         |
 
 `server.py` reads the three files from disk at startup; the site handler is
 bundled by Nitro, so run `python3 mosquito-deploy/ui/generate.py` after editing
 them. Chat-UI patterns were lifted from starred agent UIs (Vane's
-`useChat`/`MessageBox` transcript model, OpenIntelligentUI's markdown answer
-rendering) — see the header comment in `chat.js`.
+`useChat`/`MessageBox`/`Navbar` history + message actions, deer-flow's
+workspace sidebar/search, copy hooks, elapsed timer and IME-safe Enter,
+Flowise's code-block copy + starter prompts, OpenIntelligentUI's markdown
+answer rendering) — see the header comment in `chat.js`.
+
+Conversations live in `localStorage` (`mosq-chats-v1`, migrating the old
+`mosq-chat-v2` single chat); the per-chat `chat_id` keeps the server-side
+mosquito `--session` in step. Tasks are capped at 8 KiB (UTF-8) with a live
+byte counter; the model field is a filterable picker backed by `__MODELS_URL__`.
 
 ```sh
 curl -sN https://<service>.onrender.com/mosquito \
