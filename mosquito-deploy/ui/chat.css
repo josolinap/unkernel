@@ -214,7 +214,7 @@ details.diag pre{color:var(--amber);white-space:pre-wrap;margin:5px 0 0;backgrou
 
 /* empty state: just the mosquito */
 .empty{margin:auto;text-align:center;max-width:620px;padding:18px 4px 30px}
-.mosq-hero{width:150px;height:108px;margin:24vh auto 0;color:var(--grn);opacity:.92;animation:mosqfloat 3.6s ease-in-out infinite}
+.mosq-hero{width:170px;height:120px;margin:24vh auto 0;color:var(--grn);opacity:.92;animation:mosqfloat 3.6s ease-in-out infinite}
 @keyframes mosqfloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-9px)}}
 kbd{
   border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 4px;
@@ -223,17 +223,8 @@ kbd{
 
 /* ---------- the mosquito (inline SVG, theme-aware via currentColor) ---------- */
 .mosq{display:block;width:100%;height:100%;overflow:visible}
-.mosq .bd,.mosq .hd{fill:currentColor}
-.mosq .eye{fill:var(--bg)}
-.mosq .pr,.mosq .an{fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round}
+.mosq .bd{fill:currentColor}
 .mosq .lg{fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
-.mosq .w{
-  fill:color-mix(in srgb,currentColor 16%,transparent);
-  stroke:color-mix(in srgb,currentColor 45%,transparent);stroke-width:.9;
-}
-.mosq .w1,.mosq .w2{transform-box:fill-box;transform-origin:85% 90%;animation:mosqw .12s linear infinite alternate}
-.mosq .w2{animation-duration:.15s;animation-delay:.03s}
-@keyframes mosqw{from{transform:rotate(7deg) scaleY(.72)}to{transform:rotate(-24deg) scaleY(1.08)}}
 /* walking: legs step, body bobs (used by the stream walker) */
 .mosq.walk .lg{transform-box:fill-box;transform-origin:50% 8%;animation:mosqstep .34s ease-in-out infinite alternate}
 .mosq.walk .l1{animation-delay:0s}
@@ -248,23 +239,23 @@ kbd{
 @keyframes mosqbob{from{transform:translateY(0)}to{transform:translateY(-1.6px)}}
 
 /* walker: the mosquito patrols under the streaming answer */
-.mosq-track{position:relative;height:36px;margin-top:8px;overflow:hidden}
+.mosq-track{position:relative;height:44px;margin-top:8px;overflow:hidden}
 .mosq-track::before{
   content:"";position:absolute;left:2px;right:2px;bottom:4px;height:1px;
   background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--ink) 30%,transparent) 12%,color-mix(in srgb,var(--ink) 30%,transparent) 88%,transparent);
 }
 .mosq-walk{
-  position:absolute;bottom:4px;left:0;width:46px;height:32px;color:var(--dim);
+  position:absolute;bottom:4px;left:0;width:56px;height:40px;color:var(--dim);
   animation:mosqgo 6.5s linear infinite;
 }
 .mosq-walk::after{
   content:"";position:absolute;left:5px;right:5px;bottom:-3px;height:2px;border-radius:50%;
   background:color-mix(in srgb,var(--ink) 16%,transparent);
 }
-@keyframes mosqgo{from{left:-36px}to{left:calc(100% + 2px)}}
+@keyframes mosqgo{from{left:-48px}to{left:calc(100% + 2px)}}
 /* scan sweep across the live answer text */
 .msg.assistant .body{position:relative}
-.msg.assistant .body::after{
+.msg.assistant.live .body::after{
   content:"";position:absolute;top:0;bottom:0;left:0;width:26%;pointer-events:none;
   background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--grn) 8%,transparent) 45%,color-mix(in srgb,var(--grn) 13%,transparent) 55%,transparent);
   animation:mosqscan 2.7s linear infinite;
